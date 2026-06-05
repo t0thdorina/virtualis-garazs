@@ -1,0 +1,1163 @@
+<!DOCTYPE html>
+<html lang="hu" class="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<title>Virtuális Garázs</title>
+
+<!-- PWA / Mobil meta tagek -->
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="Garázs" />
+<meta name="theme-color" content="#020617" />
+
+<!-- Tailwind CSS -->
+<script src="https://cdn.tailwindcss.com"></script>
+<!-- FontAwesome -->
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+<script>
+  tailwind.config = {
+    darkMode: 'class',
+    theme: {
+      extend: {
+        colors: {
+          accent: {
+            DEFAULT: '#f97316', // orange-500
+            soft: '#fb923c',
+            glow: 'rgba(249,115,22,0.35)'
+          }
+        },
+        fontFamily: {
+          sans: ['Inter', 'system-ui', 'sans-serif']
+        }
+      }
+    }
+  };
+</script>
+
+<style>
+  html, body { -webkit-tap-highlight-color: transparent; }
+  body {
+    background-color: #020617;
+    background-image:
+      radial-gradient(circle at 15% 0%, rgba(249,115,22,0.08), transparent 40%),
+      radial-gradient(circle at 85% 100%, rgba(249,115,22,0.06), transparent 40%),
+      repeating-linear-gradient(45deg, rgba(255,255,255,0.012) 0px, rgba(255,255,255,0.012) 1px, transparent 1px, transparent 12px);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  /* Egyedi görgetősáv */
+  ::-webkit-scrollbar { width: 0px; height: 0px; }
+
+  /* Lapváltás animáció */
+  .tab-view { animation: fadeUp .35s cubic-bezier(.2,.7,.3,1); }
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(12px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  /* Modál animáció */
+  .modal-backdrop { animation: fadeIn .25s ease; }
+  .modal-panel { animation: panelUp .3s cubic-bezier(.2,.8,.2,1); }
+  @keyframes fadeIn { from { opacity: 0 } to { opacity: 1 } }
+  @keyframes panelUp {
+    from { opacity: 0; transform: translateY(30px) scale(.97); }
+    to   { opacity: 1; transform: translateY(0) scale(1); }
+  }
+
+  /* Toast */
+  .toast { animation: toastIn .3s cubic-bezier(.2,.8,.2,1); }
+  @keyframes toastIn { from { opacity:0; transform: translateY(20px); } to { opacity:1; transform: translateY(0);} }
+
+  /* Aktív nav pötty */
+  .nav-active { color: #f97316; }
+  .nav-active .nav-icon { transform: translateY(-3px); filter: drop-shadow(0 4px 8px rgba(249,115,22,0.5)); }
+
+  .card-glow:hover { box-shadow: 0 0 0 1px rgba(249,115,22,0.4), 0 8px 30px rgba(0,0,0,0.5); }
+
+  /* Switch */
+  .switch-track { transition: background-color .25s; }
+  .switch-knob { transition: transform .25s; }
+
+  input, select, textarea { color-scheme: dark; }
+  input:focus, select:focus, textarea:focus { outline: none; }
+
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+</style>
+</head>
+
+<body class="text-slate-200 font-sans antialiased min-h-screen">
+
+<!-- ============ FEJLÉC ============ -->
+<header class="sticky top-0 z-30 backdrop-blur-xl bg-slate-950/80 border-b border-white/5">
+  <div class="max-w-2xl mx-auto px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-accent to-orange-700 grid place-items-center shadow-lg shadow-accent-glow">
+        <i class="fa-solid fa-wrench text-slate-950 text-lg"></i>
+      </div>
+      <div>
+        <h1 class="text-lg font-extrabold tracking-tight leading-none">VIRTUÁLIS GARÁZS</h1>
+        <p class="text-[11px] text-slate-500 leading-none mt-1">Garázs &amp; szerszám nyilvántartó</p>
+      </div>
+    </div>
+    <button onclick="openTab('settings')" class="w-10 h-10 rounded-xl bg-white/5 grid place-items-center active:scale-90 transition">
+      <i class="fa-solid fa-gear text-slate-400"></i>
+    </button>
+  </div>
+</header>
+
+<!-- ============ FŐ TARTALOM ============ -->
+<main id="app" class="max-w-2xl mx-auto px-4 pt-5 pb-32 min-h-[70vh]"></main>
+
+<!-- ============ ALSÓ NAVIGÁCIÓ ============ -->
+<nav class="fixed bottom-0 inset-x-0 z-30 backdrop-blur-xl bg-slate-950/90 border-t border-white/5">
+  <div class="max-w-2xl mx-auto grid grid-cols-4 px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+    <button data-nav="garage" onclick="openTab('garage')" class="nav-btn flex flex-col items-center gap-1 py-1.5 text-slate-500 active:scale-90 transition">
+      <i class="nav-icon fa-solid fa-warehouse text-xl transition"></i>
+      <span class="text-[10px] font-semibold">Garázs</span>
+    </button>
+    <button data-nav="tools" onclick="openTab('tools')" class="nav-btn flex flex-col items-center gap-1 py-1.5 text-slate-500 active:scale-90 transition">
+      <i class="nav-icon fa-solid fa-screwdriver-wrench text-xl transition"></i>
+      <span class="text-[10px] font-semibold">Szerszámok</span>
+    </button>
+    <button data-nav="wishlist" onclick="openTab('wishlist')" class="nav-btn flex flex-col items-center gap-1 py-1.5 text-slate-500 active:scale-90 transition">
+      <i class="nav-icon fa-solid fa-heart text-xl transition"></i>
+      <span class="text-[10px] font-semibold">Kívánságok</span>
+    </button>
+    <button data-nav="settings" onclick="openTab('settings')" class="nav-btn flex flex-col items-center gap-1 py-1.5 text-slate-500 active:scale-90 transition">
+      <i class="nav-icon fa-solid fa-sliders text-xl transition"></i>
+      <span class="text-[10px] font-semibold">Beállítások</span>
+    </button>
+  </div>
+</nav>
+
+<!-- ============ MODÁL KONTÉNER ============ -->
+<div id="modalRoot"></div>
+
+<!-- ============ TOAST KONTÉNER ============ -->
+<div id="toastRoot" class="fixed bottom-24 inset-x-0 z-50 flex flex-col items-center gap-2 pointer-events-none px-4"></div>
+
+<script>
+/* =====================================================================
+   VIRTUÁLIS GARÁZS  –  Egyfájlos alkalmazás
+   Tárolás: IndexedDB | Képtömörítés: Canvas | Magyar nyelvű felület
+   ===================================================================== */
+
+/* ---------- 0. SEGÉDFÜGGVÉNYEK ---------- */
+const $ = (sel, el = document) => el.querySelector(sel);
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtFt = (n) => (n || n === 0) ? Number(n).toLocaleString('hu-HU') + ' Ft' : '–';
+const fmtKm = (n) => (n || n === 0) ? Number(n).toLocaleString('hu-HU') + ' km' : '–';
+const fmtDate = (d) => d ? new Date(d).toLocaleDateString('hu-HU') : '–';
+const todayISO = () => new Date().toISOString().slice(0, 10);
+
+/* ---------- 1. INDEXEDDB RÉTEG ---------- */
+const DB_NAME = 'virtualis_garazs_db';
+const DB_VERSION = 1;
+const STORES = ['vehicles', 'tools', 'wishlist', 'meta'];
+let _db = null;
+
+function openDB() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = (e) => {
+      const db = e.target.result;
+      STORES.forEach(s => { if (!db.objectStoreNames.contains(s)) db.createObjectStore(s, { keyPath: 'id' }); });
+    };
+    req.onsuccess = (e) => { _db = e.target.result; resolve(_db); };
+    req.onerror = (e) => reject(e.target.error);
+  });
+}
+function tx(store, mode = 'readonly') { return _db.transaction(store, mode).objectStore(store); }
+function dbGetAll(store) {
+  return new Promise((res, rej) => { const r = tx(store).getAll(); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+}
+function dbPut(store, val) {
+  return new Promise((res, rej) => { const r = tx(store, 'readwrite').put(val); r.onsuccess = () => res(val); r.onerror = () => rej(r.error); });
+}
+function dbDelete(store, id) {
+  return new Promise((res, rej) => { const r = tx(store, 'readwrite').delete(id); r.onsuccess = () => res(); r.onerror = () => rej(r.error); });
+}
+function dbGet(store, id) {
+  return new Promise((res, rej) => { const r = tx(store).get(id); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+}
+function dbClear(store) {
+  return new Promise((res, rej) => { const r = tx(store, 'readwrite').clear(); r.onsuccess = () => res(); r.onerror = () => rej(r.error); });
+}
+
+/* ---------- 2. KÉPTÖMÖRÍTÉS (Canvas) ---------- */
+function compressImage(file, maxW = 800, quality = 0.7) {
+  return new Promise((resolve, reject) => {
+    if (!file) return resolve(null);
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, maxW / img.width);
+        const w = Math.round(img.width * scale);
+        const h = Math.round(img.height * scale);
+        const canvas = document.createElement('canvas');
+        canvas.width = w; canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+      img.onerror = reject;
+      img.src = e.target.result;
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+/* ---------- 3. ÁLLAPOT ---------- */
+const state = {
+  tab: 'garage',
+  vehicles: [],
+  tools: [],
+  wishlist: [],
+  categories: [],
+  toolFilter: 'all',
+  toolSearch: ''
+};
+
+/* ---------- 4. TOAST ---------- */
+function toast(msg, icon = 'fa-circle-check') {
+  const root = $('#toastRoot');
+  const el = document.createElement('div');
+  el.className = 'toast pointer-events-auto bg-slate-800/95 border border-white/10 text-slate-100 text-sm font-medium px-4 py-3 rounded-2xl shadow-xl flex items-center gap-2.5 backdrop-blur-xl';
+  el.innerHTML = `<i class="fa-solid ${icon} text-accent"></i><span>${esc(msg)}</span>`;
+  root.appendChild(el);
+  setTimeout(() => { el.style.transition = 'opacity .3s, transform .3s'; el.style.opacity = '0'; el.style.transform = 'translateY(10px)'; setTimeout(() => el.remove(), 300); }, 2200);
+}
+
+/* ---------- 5. MODÁL RENDSZER ---------- */
+function openModal(html) {
+  const root = $('#modalRoot');
+  root.innerHTML = `
+    <div class="modal-backdrop fixed inset-0 z-40 bg-black/70 backdrop-blur-sm" onclick="closeModal()"></div>
+    <div class="fixed inset-0 z-40 flex items-end sm:items-center justify-center p-0 sm:p-4 pointer-events-none">
+      <div class="modal-panel pointer-events-auto w-full sm:max-w-lg max-h-[92vh] overflow-y-auto no-scrollbar bg-slate-900 border border-white/10 rounded-t-3xl sm:rounded-3xl shadow-2xl">
+        ${html}
+      </div>
+    </div>`;
+  document.body.style.overflow = 'hidden';
+}
+function closeModal() { $('#modalRoot').innerHTML = ''; document.body.style.overflow = ''; }
+
+function confirmDialog(title, msg, onYes, yesLabel = 'Törlés') {
+  openModal(`
+    <div class="p-6">
+      <div class="w-14 h-14 rounded-2xl bg-red-500/15 grid place-items-center mx-auto mb-4">
+        <i class="fa-solid fa-triangle-exclamation text-red-400 text-2xl"></i>
+      </div>
+      <h3 class="text-center text-lg font-bold text-white">${esc(title)}</h3>
+      <p class="text-center text-sm text-slate-400 mt-2">${esc(msg)}</p>
+      <div class="flex gap-3 mt-6">
+        <button onclick="closeModal()" class="flex-1 py-3.5 rounded-2xl bg-white/5 font-semibold active:scale-95 transition">Mégse</button>
+        <button id="confirmYes" class="flex-1 py-3.5 rounded-2xl bg-red-500 text-white font-bold active:scale-95 transition">${esc(yesLabel)}</button>
+      </div>
+    </div>`);
+  $('#confirmYes').onclick = () => { closeModal(); onYes(); };
+}
+
+/* ---------- 6. KÉP ELŐNÉZET KEZELŐ ---------- */
+// Ideiglenes tárhely a modál képének (Base64)
+let _pendingImage = null;
+async function handleImagePick(input, previewId) {
+  const file = input.files[0];
+  if (!file) return;
+  const prev = $('#' + previewId);
+  prev.innerHTML = `<div class="grid place-items-center h-full"><i class="fa-solid fa-spinner fa-spin text-accent text-xl"></i></div>`;
+  _pendingImage = await compressImage(file);
+  prev.style.backgroundImage = `url('${_pendingImage}')`;
+  prev.classList.add('bg-cover', 'bg-center');
+  prev.innerHTML = `<button type="button" onclick="clearPendingImage('${previewId}')" class="absolute top-2 right-2 w-8 h-8 rounded-full bg-black/60 grid place-items-center text-white"><i class="fa-solid fa-xmark"></i></button>`;
+}
+function clearPendingImage(previewId) {
+  _pendingImage = null;
+  const prev = $('#' + previewId);
+  prev.style.backgroundImage = '';
+  prev.classList.remove('bg-cover', 'bg-center');
+  prev.innerHTML = imagePlaceholderInner();
+}
+function imagePlaceholderInner() {
+  return `<div class="grid place-items-center h-full text-slate-600">
+            <div class="text-center">
+              <i class="fa-solid fa-camera text-2xl"></i>
+              <p class="text-xs mt-1.5 font-medium">Kép hozzáadása</p>
+            </div>
+          </div>`;
+}
+
+/* =====================================================================
+   7. NÉZETEK / TAB-OK
+   ===================================================================== */
+function openTab(tab) {
+  state.tab = tab;
+  // nav állapot
+  document.querySelectorAll('.nav-btn').forEach(b => {
+    b.classList.toggle('nav-active', b.dataset.nav === tab);
+  });
+  render();
+  window.scrollTo({ top: 0 });
+}
+
+function render() {
+  const app = $('#app');
+  let html = '';
+  if (state.tab === 'garage') html = viewGarage();
+  else if (state.tab === 'tools') html = viewTools();
+  else if (state.tab === 'wishlist') html = viewWishlist();
+  else if (state.tab === 'settings') html = viewSettings();
+  app.innerHTML = `<div class="tab-view">${html}</div>`;
+}
+
+/* ---------- Szekció fejléc ---------- */
+function sectionHeader(title, sub, btnLabel, btnAction) {
+  return `
+  <div class="flex items-end justify-between mb-5">
+    <div>
+      <h2 class="text-2xl font-extrabold text-white tracking-tight">${esc(title)}</h2>
+      <p class="text-sm text-slate-500 mt-0.5">${esc(sub)}</p>
+    </div>
+    ${btnLabel ? `<button onclick="${btnAction}" class="shrink-0 flex items-center gap-2 bg-accent text-slate-950 font-bold text-sm px-4 py-2.5 rounded-2xl shadow-lg shadow-accent-glow active:scale-95 transition">
+      <i class="fa-solid fa-plus"></i> ${esc(btnLabel)}
+    </button>` : ''}
+  </div>`;
+}
+
+function emptyState(icon, title, msg) {
+  return `<div class="text-center py-16 px-6">
+    <div class="w-20 h-20 rounded-3xl bg-white/5 grid place-items-center mx-auto mb-4">
+      <i class="fa-solid ${icon} text-3xl text-slate-600"></i>
+    </div>
+    <h3 class="font-bold text-slate-300">${esc(title)}</h3>
+    <p class="text-sm text-slate-500 mt-1 max-w-xs mx-auto">${esc(msg)}</p>
+  </div>`;
+}
+
+/* =====================================================================
+   7/A. GARÁZS NÉZET
+   ===================================================================== */
+function vehicleIcon(type) { return type === 'motor' ? 'fa-motorcycle' : 'fa-car-side'; }
+
+function viewGarage() {
+  let cards = '';
+  if (!state.vehicles.length) {
+    cards = emptyState('fa-warehouse', 'Üres a garázs', 'Adj hozzá egy autót vagy motort a „+ Jármű” gombbal.');
+  } else {
+    cards = state.vehicles.map(v => {
+      const openTodos = (v.todos || []).filter(t => !t.done).length;
+      const logCount = (v.log || []).length;
+      const imgHtml = v.image
+        ? `<div class="absolute inset-0 bg-cover bg-center" style="background-image:url('${v.image}')"></div>`
+        : `<div class="absolute inset-0 grid place-items-center text-slate-700"><i class="fa-solid ${vehicleIcon(v.type)} text-6xl"></i></div>`;
+      return `
+      <button onclick="openVehicle('${v.id}')" class="card-glow group text-left w-full bg-slate-900/70 border border-white/5 rounded-3xl overflow-hidden active:scale-[0.98] transition">
+        <div class="relative h-40 bg-slate-800 overflow-hidden">
+          ${imgHtml}
+          <div class="absolute inset-0 bg-gradient-to-t from-slate-900 via-slate-900/20 to-transparent"></div>
+          <span class="absolute top-3 left-3 text-[11px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-slate-950/70 backdrop-blur border border-white/10 text-accent">
+            <i class="fa-solid ${vehicleIcon(v.type)} mr-1"></i>${v.type === 'motor' ? 'Motor' : 'Autó'}
+          </span>
+          ${openTodos ? `<span class="absolute top-3 right-3 text-[11px] font-bold px-2.5 py-1 rounded-full bg-accent text-slate-950">${openTodos} teendő</span>` : ''}
+          <div class="absolute bottom-3 left-4 right-4">
+            <h3 class="text-xl font-extrabold text-white leading-tight">${esc(v.make)} ${esc(v.model)}</h3>
+            <p class="text-sm text-slate-300">${esc(v.year || '')} ${v.plate ? '• ' + esc(v.plate) : ''}</p>
+          </div>
+        </div>
+        <div class="grid grid-cols-3 divide-x divide-white/5">
+          <div class="p-3 text-center"><p class="text-[10px] uppercase text-slate-500 font-semibold">Km óra</p><p class="text-sm font-bold text-white mt-0.5">${v.mileage ? Number(v.mileage).toLocaleString('hu-HU') : '–'}</p></div>
+          <div class="p-3 text-center"><p class="text-[10px] uppercase text-slate-500 font-semibold">Olaj</p><p class="text-sm font-bold text-white mt-0.5">${esc(v.oilType || '–')}</p></div>
+          <div class="p-3 text-center"><p class="text-[10px] uppercase text-slate-500 font-semibold">Napló</p><p class="text-sm font-bold text-white mt-0.5">${logCount} db</p></div>
+        </div>
+      </button>`;
+    }).join('');
+    cards = `<div class="grid gap-4">${cards}</div>`;
+  }
+  return sectionHeader('Garázs', `${state.vehicles.length} jármű a flottában`, 'Jármű', `openVehicleForm()`) + cards;
+}
+
+/* ---------- Jármű űrlap (új / szerkesztés) ---------- */
+function openVehicleForm(id = null) {
+  _pendingImage = null;
+  const v = id ? state.vehicles.find(x => x.id === id) : null;
+  if (v) _pendingImage = v.image || null;
+  const previewBg = v && v.image ? `style="background-image:url('${v.image}')" class="bg-cover bg-center"` : '';
+  openModal(`
+    <form onsubmit="saveVehicle(event, '${id || ''}')" class="p-6 space-y-4">
+      <div class="flex items-center justify-between mb-1">
+        <h3 class="text-lg font-bold text-white">${v ? 'Jármű szerkesztése' : 'Új jármű'}</h3>
+        <button type="button" onclick="closeModal()" class="w-9 h-9 rounded-full bg-white/5 grid place-items-center"><i class="fa-solid fa-xmark text-slate-400"></i></button>
+      </div>
+
+      <!-- Kép -->
+      <div>
+        <label class="relative block h-36 rounded-2xl bg-slate-800/60 border-2 border-dashed border-white/10 overflow-hidden cursor-pointer" ${previewBg} id="vehPreview">
+          ${v && v.image
+            ? `<button type="button" onclick="event.preventDefault();clearPendingImage('vehPreview')" class="absolute top-2 right-2 w-8 h-8 rounded-full bg-black/60 grid place-items-center text-white z-10"><i class="fa-solid fa-xmark"></i></button>`
+            : imagePlaceholderInner()}
+          <input type="file" accept="image/*" capture="environment" class="hidden" onchange="handleImagePick(this,'vehPreview')" />
+        </label>
+      </div>
+
+      <div class="grid grid-cols-2 gap-3">
+        <div class="col-span-2">
+          <label class="lbl">Típus</label>
+          <div class="grid grid-cols-2 gap-2 mt-1">
+            <label class="seg"><input type="radio" name="vtype" value="auto" ${!v || v.type==='auto'?'checked':''} class="hidden peer"><span class="peer-checked:bg-accent peer-checked:text-slate-950 block text-center py-2.5 rounded-xl bg-white/5 font-semibold transition"><i class="fa-solid fa-car-side mr-1.5"></i>Autó</span></label>
+            <label class="seg"><input type="radio" name="vtype" value="motor" ${v&&v.type==='motor'?'checked':''} class="hidden peer"><span class="peer-checked:bg-accent peer-checked:text-slate-950 block text-center py-2.5 rounded-xl bg-white/5 font-semibold transition"><i class="fa-solid fa-motorcycle mr-1.5"></i>Motor</span></label>
+          </div>
+        </div>
+        <div><label class="lbl">Gyártó</label><input name="make" required value="${esc(v?.make)}" class="inp" placeholder="pl. BMW"></div>
+        <div><label class="lbl">Modell</label><input name="model" required value="${esc(v?.model)}" class="inp" placeholder="pl. 320d"></div>
+        <div><label class="lbl">Évjárat</label><input name="year" type="number" value="${esc(v?.year)}" class="inp" placeholder="2015"></div>
+        <div><label class="lbl">Rendszám</label><input name="plate" value="${esc(v?.plate)}" class="inp" placeholder="ABC-123"></div>
+        <div class="col-span-2"><label class="lbl">Alvázszám (VIN)</label><input name="vin" value="${esc(v?.vin)}" class="inp" placeholder="WBA..."></div>
+        <div><label class="lbl">Gumi méret</label><input name="tireSize" value="${esc(v?.tireSize)}" class="inp" placeholder="205/55 R16"></div>
+        <div><label class="lbl">Olaj típusa</label><input name="oilType" value="${esc(v?.oilType)}" class="inp" placeholder="5W-30"></div>
+        <div class="col-span-2"><label class="lbl">Km óra állás</label><input name="mileage" type="number" value="${esc(v?.mileage)}" class="inp" placeholder="125000"></div>
+      </div>
+
+      <div class="flex gap-3 pt-2">
+        ${v ? `<button type="button" onclick="deleteVehicle('${v.id}')" class="w-12 shrink-0 rounded-2xl bg-red-500/15 text-red-400 grid place-items-center active:scale-95 transition"><i class="fa-solid fa-trash"></i></button>` : ''}
+        <button type="submit" class="flex-1 py-3.5 rounded-2xl bg-accent text-slate-950 font-bold active:scale-95 transition shadow-lg shadow-accent-glow">${v ? 'Mentés' : 'Hozzáadás a garázshoz'}</button>
+      </div>
+    </form>
+  `);
+  injectInputStyles();
+}
+
+async function saveVehicle(e, id) {
+  e.preventDefault();
+  const f = e.target;
+  const data = {
+    type: f.vtype.value,
+    make: f.make.value.trim(),
+    model: f.model.value.trim(),
+    year: f.year.value,
+    plate: f.plate.value.trim(),
+    vin: f.vin.value.trim(),
+    tireSize: f.tireSize.value.trim(),
+    oilType: f.oilType.value.trim(),
+    mileage: f.mileage.value,
+    image: _pendingImage
+  };
+  if (id) {
+    const v = state.vehicles.find(x => x.id === id);
+    Object.assign(v, data);
+    await dbPut('vehicles', v);
+    toast('Jármű frissítve');
+  } else {
+    const v = { id: uid(), ...data, log: [], todos: [] };
+    state.vehicles.unshift(v);
+    await dbPut('vehicles', v);
+    toast('Jármű hozzáadva a garázshoz');
+  }
+  closeModal();
+  if (id) openVehicle(id); else openTab('garage');
+}
+
+function deleteVehicle(id) {
+  const v = state.vehicles.find(x => x.id === id);
+  confirmDialog('Jármű törlése', `Biztosan törlöd ezt: ${v.make} ${v.model}? A karbantartási napló is elveszik.`, async () => {
+    state.vehicles = state.vehicles.filter(x => x.id !== id);
+    await dbDelete('vehicles', id);
+    toast('Jármű törölve', 'fa-trash');
+    openTab('garage');
+  });
+}
+
+/* ---------- Jármű részletes nézet ---------- */
+function openVehicle(id) {
+  const v = state.vehicles.find(x => x.id === id);
+  if (!v) return;
+  const log = [...(v.log || [])].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  const totalCost = (v.log || []).reduce((s, l) => s + (Number(l.cost) || 0), 0);
+
+  const imgHtml = v.image
+    ? `<div class="absolute inset-0 bg-cover bg-center" style="background-image:url('${v.image}')"></div>`
+    : `<div class="absolute inset-0 grid place-items-center text-slate-700"><i class="fa-solid ${vehicleIcon(v.type)} text-7xl"></i></div>`;
+
+  const specs = [
+    ['fa-gauge-high', 'Km óra', v.mileage ? Number(v.mileage).toLocaleString('hu-HU') + ' km' : '–'],
+    ['fa-calendar', 'Évjárat', v.year || '–'],
+    ['fa-id-card', 'Rendszám', v.plate || '–'],
+    ['fa-oil-can', 'Olaj', v.oilType || '–'],
+    ['fa-circle-dot', 'Gumi', v.tireSize || '–'],
+    ['fa-barcode', 'VIN', v.vin || '–'],
+  ].map(([ic, l, val]) => `
+    <div class="bg-slate-900/70 border border-white/5 rounded-2xl p-3">
+      <p class="text-[10px] uppercase tracking-wide text-slate-500 font-semibold"><i class="fa-solid ${ic} mr-1 text-accent/70"></i>${l}</p>
+      <p class="font-bold text-white mt-1 truncate">${esc(val)}</p>
+    </div>`).join('');
+
+  const todos = (v.todos || []);
+  const todosHtml = todos.length ? todos.map(t => `
+    <div class="flex items-center gap-3 bg-slate-900/70 border border-white/5 rounded-2xl px-3 py-2.5">
+      <button onclick="toggleTodo('${v.id}','${t.id}')" class="w-6 h-6 shrink-0 rounded-lg border-2 ${t.done ? 'bg-accent border-accent' : 'border-slate-600'} grid place-items-center transition">
+        ${t.done ? '<i class="fa-solid fa-check text-slate-950 text-xs"></i>' : ''}
+      </button>
+      <span class="flex-1 text-sm ${t.done ? 'line-through text-slate-500' : 'text-slate-200'}">${esc(t.text)}</span>
+      <button onclick="deleteTodo('${v.id}','${t.id}')" class="text-slate-600 hover:text-red-400 px-1"><i class="fa-solid fa-xmark"></i></button>
+    </div>`).join('') : `<p class="text-sm text-slate-500 text-center py-3">Nincs nyitott teendő. 🎉</p>`;
+
+  const logHtml = log.length ? log.map(l => `
+    <div class="relative pl-6">
+      <div class="absolute left-0 top-1.5 w-3 h-3 rounded-full bg-accent ring-4 ring-accent-glow"></div>
+      <div class="absolute left-[5px] top-5 bottom-[-14px] w-0.5 bg-white/10"></div>
+      <div class="bg-slate-900/70 border border-white/5 rounded-2xl p-3.5">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <p class="font-bold text-white">${esc(l.work)}</p>
+            <p class="text-xs text-slate-500 mt-0.5">${fmtDate(l.date)} ${l.mileage ? '• ' + Number(l.mileage).toLocaleString('hu-HU') + ' km' : ''}</p>
+          </div>
+          ${l.cost ? `<span class="shrink-0 text-sm font-bold text-accent">${fmtFt(l.cost)}</span>` : ''}
+        </div>
+        ${l.note ? `<p class="text-xs text-slate-400 mt-2 bg-white/5 rounded-lg px-2.5 py-1.5"><i class="fa-solid fa-tag mr-1 text-slate-500"></i>${esc(l.note)}</p>` : ''}
+        <button onclick="deleteLog('${v.id}','${l.id}')" class="text-[11px] text-slate-600 hover:text-red-400 mt-2"><i class="fa-solid fa-trash-can mr-1"></i>Bejegyzés törlése</button>
+      </div>
+    </div>`).join('') : `<p class="text-sm text-slate-500 text-center py-4">Még nincs naplóbejegyzés.</p>`;
+
+  openModal(`
+    <div>
+      <div class="relative h-48 bg-slate-800">
+        ${imgHtml}
+        <div class="absolute inset-0 bg-gradient-to-t from-slate-900 via-slate-900/30 to-transparent"></div>
+        <button onclick="closeModal()" class="absolute top-3 left-3 w-9 h-9 rounded-full bg-black/50 backdrop-blur grid place-items-center text-white"><i class="fa-solid fa-arrow-left"></i></button>
+        <button onclick="openVehicleForm('${v.id}')" class="absolute top-3 right-3 w-9 h-9 rounded-full bg-black/50 backdrop-blur grid place-items-center text-white"><i class="fa-solid fa-pen"></i></button>
+        <div class="absolute bottom-3 left-5 right-5">
+          <span class="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-accent text-slate-950"><i class="fa-solid ${vehicleIcon(v.type)} mr-1"></i>${v.type === 'motor' ? 'Motor' : 'Autó'}</span>
+          <h2 class="text-2xl font-extrabold text-white mt-1.5">${esc(v.make)} ${esc(v.model)}</h2>
+        </div>
+      </div>
+
+      <div class="p-5 space-y-6">
+        <!-- Specifikációk -->
+        <div class="grid grid-cols-2 gap-2.5">${specs}</div>
+
+        <!-- Teendők -->
+        <section>
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="font-bold text-white"><i class="fa-solid fa-list-check text-accent mr-2"></i>Mi kell hozzá legközelebb?</h3>
+          </div>
+          <div class="space-y-2">${todosHtml}</div>
+          <form onsubmit="addTodo(event,'${v.id}')" class="flex gap-2 mt-3">
+            <input name="todo" required placeholder="pl. Fékbetét csere 185.000 km-nél" class="inp flex-1">
+            <button class="w-12 shrink-0 rounded-xl bg-accent text-slate-950 grid place-items-center active:scale-95 transition"><i class="fa-solid fa-plus"></i></button>
+          </form>
+        </section>
+
+        <!-- Karbantartási napló -->
+        <section>
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="font-bold text-white"><i class="fa-solid fa-clock-rotate-left text-accent mr-2"></i>Karbantartási napló</h3>
+            <button onclick="openLogForm('${v.id}')" class="text-sm font-bold text-accent flex items-center gap-1.5"><i class="fa-solid fa-plus"></i>Új</button>
+          </div>
+          ${totalCost ? `<div class="bg-gradient-to-r from-accent/15 to-transparent border border-accent/20 rounded-2xl px-4 py-3 mb-4 flex items-center justify-between">
+            <span class="text-sm text-slate-300"><i class="fa-solid fa-coins text-accent mr-1.5"></i>Összes ráfordítás</span>
+            <span class="font-extrabold text-accent">${fmtFt(totalCost)}</span></div>` : ''}
+          <div class="space-y-4">${logHtml}</div>
+        </section>
+      </div>
+    </div>
+  `);
+  injectInputStyles();
+}
+
+/* ---------- Teendők ---------- */
+async function addTodo(e, vid) {
+  e.preventDefault();
+  const v = state.vehicles.find(x => x.id === vid);
+  v.todos = v.todos || [];
+  v.todos.push({ id: uid(), text: e.target.todo.value.trim(), done: false });
+  await dbPut('vehicles', v);
+  openVehicle(vid);
+}
+async function toggleTodo(vid, tid) {
+  const v = state.vehicles.find(x => x.id === vid);
+  const t = v.todos.find(x => x.id === tid);
+  t.done = !t.done;
+  await dbPut('vehicles', v);
+  openVehicle(vid);
+}
+async function deleteTodo(vid, tid) {
+  const v = state.vehicles.find(x => x.id === vid);
+  v.todos = v.todos.filter(x => x.id !== tid);
+  await dbPut('vehicles', v);
+  openVehicle(vid);
+}
+
+/* ---------- Naplóbejegyzés ---------- */
+function openLogForm(vid) {
+  const v = state.vehicles.find(x => x.id === vid);
+  openModal(`
+    <form onsubmit="saveLog(event,'${vid}')" class="p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold text-white">Új naplóbejegyzés</h3>
+        <button type="button" onclick="openVehicle('${vid}')" class="w-9 h-9 rounded-full bg-white/5 grid place-items-center"><i class="fa-solid fa-xmark text-slate-400"></i></button>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div><label class="lbl">Dátum</label><input name="date" type="date" value="${todayISO()}" required class="inp"></div>
+        <div><label class="lbl">Km óra</label><input name="mileage" type="number" value="${esc(v.mileage)}" class="inp" placeholder="125000"></div>
+        <div class="col-span-2"><label class="lbl">Elvégzett munka / alkatrész</label><input name="work" required class="inp" placeholder="pl. Olajcsere és szűrők"></div>
+        <div class="col-span-2"><label class="lbl">Költség (Ft)</label><input name="cost" type="number" class="inp" placeholder="35000"></div>
+        <div class="col-span-2"><label class="lbl">Megjegyzés / Alkatrész márka</label><textarea name="note" rows="2" class="inp resize-none" placeholder="pl. Mann-Filter, Castrol Edge"></textarea></div>
+      </div>
+      <button type="submit" class="w-full py-3.5 rounded-2xl bg-accent text-slate-950 font-bold active:scale-95 transition shadow-lg shadow-accent-glow">Bejegyzés mentése</button>
+    </form>
+  `);
+  injectInputStyles();
+}
+async function saveLog(e, vid) {
+  e.preventDefault();
+  const f = e.target;
+  const v = state.vehicles.find(x => x.id === vid);
+  v.log = v.log || [];
+  v.log.push({ id: uid(), date: f.date.value, mileage: f.mileage.value, work: f.work.value.trim(), cost: f.cost.value, note: f.note.value.trim() });
+  // Km óra frissítése, ha nagyobb
+  if (f.mileage.value && Number(f.mileage.value) > Number(v.mileage || 0)) v.mileage = f.mileage.value;
+  await dbPut('vehicles', v);
+  toast('Naplóbejegyzés mentve');
+  openVehicle(vid);
+}
+async function deleteLog(vid, lid) {
+  const v = state.vehicles.find(x => x.id === vid);
+  v.log = v.log.filter(x => x.id !== lid);
+  await dbPut('vehicles', v);
+  openVehicle(vid);
+}
+
+/* =====================================================================
+   7/B. SZERSZÁMOK NÉZET
+   ===================================================================== */
+const DEFAULT_CATS = [
+  { id: 'kezi', label: 'Kéziszerszám', icon: 'fa-screwdriver' },
+  { id: 'gep', label: 'Gépek', icon: 'fa-plug' },
+  { id: 'autos', label: 'Autós', icon: 'fa-car-burst' },
+  { id: 'diag', label: 'Diagnosztika', icon: 'fa-laptop-medical' },
+  { id: 'egyeb', label: 'Egyéb', icon: 'fa-toolbox' },
+];
+// Választható ikonok saját kategóriához
+const CAT_ICONS = ['fa-toolbox','fa-screwdriver','fa-hammer','fa-wrench','fa-plug','fa-bolt','fa-gear','fa-car-burst','fa-oil-can','fa-laptop-medical','fa-ruler','fa-paint-roller','fa-spray-can','fa-fire','fa-magnet','fa-helmet-safety','fa-gas-pump','fa-battery-full'];
+
+const catLabel = (id) => (state.categories.find(c => c.id === id) || { label: 'Egyéb' }).label;
+const catIcon = (id) => (state.categories.find(c => c.id === id) || { icon: 'fa-toolbox' }).icon;
+
+async function saveCategories() {
+  await dbPut('meta', { id: 'categories', list: state.categories });
+}
+
+/* ---------- Kategória-kezelő modál ---------- */
+let _pendingCatIcon = 'fa-toolbox';
+function openCategoryManager() {
+  _pendingCatIcon = 'fa-toolbox';
+  const rows = state.categories.map(c => {
+    const isDefault = DEFAULT_CATS.some(d => d.id === c.id);
+    const count = state.tools.filter(t => t.category === c.id).length;
+    return `<div class="flex items-center gap-3 bg-slate-800/50 border border-white/10 rounded-2xl px-3.5 py-2.5">
+      <div class="w-9 h-9 shrink-0 rounded-xl bg-accent/15 text-accent grid place-items-center"><i class="fa-solid ${c.icon}"></i></div>
+      <div class="flex-1 min-w-0"><p class="font-semibold text-white text-sm truncate">${esc(c.label)}</p><p class="text-[11px] text-slate-500">${count} szerszám${isDefault ? ' • alap' : ''}</p></div>
+      ${isDefault ? '' : `<button onclick="deleteCategory('${c.id}')" class="w-9 h-9 shrink-0 rounded-xl bg-red-500/15 text-red-400 grid place-items-center active:scale-90 transition"><i class="fa-solid fa-trash"></i></button>`}
+    </div>`;
+  }).join('');
+
+  const iconGrid = CAT_ICONS.map(ic => `
+    <button type="button" data-icon="${ic}" onclick="pickCatIcon('${ic}')" class="cat-icon-btn w-10 h-10 rounded-xl grid place-items-center ${ic === _pendingCatIcon ? 'bg-accent text-slate-950' : 'bg-white/5 text-slate-400'} transition">
+      <i class="fa-solid ${ic}"></i>
+    </button>`).join('');
+
+  openModal(`
+    <div class="p-6 space-y-5">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold text-white">Kategóriák</h3>
+        <button type="button" onclick="closeModal()" class="w-9 h-9 rounded-full bg-white/5 grid place-items-center"><i class="fa-solid fa-xmark text-slate-400"></i></button>
+      </div>
+
+      <div class="space-y-2 max-h-52 overflow-y-auto no-scrollbar">${rows}</div>
+
+      <form onsubmit="addCategory(event)" class="bg-slate-800/40 border border-white/10 rounded-2xl p-4 space-y-3">
+        <p class="font-semibold text-white text-sm"><i class="fa-solid fa-plus text-accent mr-1.5"></i>Új saját kategória</p>
+        <input name="catName" required class="inp" placeholder="pl. Hegesztés, Festés...">
+        <div>
+          <p class="lbl">Ikon</p>
+          <div id="catIconGrid" class="grid grid-cols-6 gap-2 mt-1">${iconGrid}</div>
+        </div>
+        <button type="submit" class="w-full py-3 rounded-2xl bg-accent text-slate-950 font-bold active:scale-95 transition">Kategória hozzáadása</button>
+      </form>
+    </div>
+  `);
+  injectInputStyles();
+}
+function pickCatIcon(ic) {
+  _pendingCatIcon = ic;
+  document.querySelectorAll('.cat-icon-btn').forEach(b => {
+    const on = b.dataset.icon === ic;
+    b.className = `cat-icon-btn w-10 h-10 rounded-xl grid place-items-center ${on ? 'bg-accent text-slate-950' : 'bg-white/5 text-slate-400'} transition`;
+  });
+}
+async function addCategory(e) {
+  e.preventDefault();
+  const label = e.target.catName.value.trim();
+  if (!label) return;
+  state.categories.push({ id: uid(), label, icon: _pendingCatIcon });
+  await saveCategories();
+  toast('Kategória létrehozva');
+  openCategoryManager();
+}
+async function deleteCategory(id) {
+  const c = state.categories.find(x => x.id === id);
+  const used = state.tools.filter(t => t.category === id);
+  confirmDialog('Kategória törlése', used.length
+      ? `${used.length} szerszám átkerül az „Egyéb" kategóriába. Folytatod?`
+      : `Biztosan törlöd: ${c.label}?`, async () => {
+    for (const t of used) { t.category = 'egyeb'; await dbPut('tools', t); }
+    state.categories = state.categories.filter(x => x.id !== id);
+    await saveCategories();
+    toast('Kategória törölve', 'fa-trash');
+    openCategoryManager();
+  });
+}
+
+function viewTools() {
+  const lentCount = state.tools.filter(t => t.lent && t.lent.isLent).length;
+  // Szűrés
+  let list = state.tools;
+  if (state.toolFilter !== 'all') list = list.filter(t => t.category === state.toolFilter);
+  if (state.toolSearch) {
+    const q = state.toolSearch.toLowerCase();
+    list = list.filter(t => t.name.toLowerCase().includes(q));
+  }
+
+  const chips = [{ id: 'all', label: 'Mind', icon: 'fa-border-all' }, ...state.categories].map(c => `
+    <button onclick="setToolFilter('${c.id}')" class="shrink-0 px-3.5 py-2 rounded-xl text-sm font-semibold whitespace-nowrap transition ${state.toolFilter === c.id ? 'bg-accent text-slate-950' : 'bg-white/5 text-slate-400'}">
+      <i class="fa-solid ${c.icon} mr-1.5"></i>${esc(c.label)}
+    </button>`).join('')
+    + `<button onclick="openCategoryManager()" class="shrink-0 px-3.5 py-2 rounded-xl text-sm font-semibold whitespace-nowrap bg-white/5 text-accent border border-accent/30 transition">
+        <i class="fa-solid fa-plus mr-1.5"></i>Kategória
+      </button>`;
+
+  let grid;
+  if (!state.tools.length) {
+    grid = emptyState('fa-screwdriver-wrench', 'Üres a szerszámosláda', 'Vedd fel az első szerszámod a „+ Szerszám” gombbal.');
+  } else if (!list.length) {
+    grid = emptyState('fa-magnifying-glass', 'Nincs találat', 'Próbálj másik kategóriát vagy keresési kifejezést.');
+  } else {
+    grid = `<div class="grid grid-cols-2 gap-3">` + list.map(t => {
+      const lent = t.lent && t.lent.isLent;
+      const img = t.image
+        ? `<div class="absolute inset-0 bg-cover bg-center" style="background-image:url('${t.image}')"></div>`
+        : `<div class="absolute inset-0 grid place-items-center text-slate-700"><i class="fa-solid ${catIcon(t.category)} text-4xl"></i></div>`;
+      return `
+      <button onclick="openToolForm('${t.id}')" class="card-glow text-left bg-slate-900/70 border ${lent ? 'border-red-500/40' : 'border-white/5'} rounded-2xl overflow-hidden active:scale-[0.97] transition">
+        <div class="relative h-28 bg-slate-800 overflow-hidden">
+          ${img}
+          ${lent ? `<span class="absolute top-2 left-2 text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-500 text-white"><i class="fa-solid fa-arrow-right-from-bracket mr-1"></i>Kölcsön</span>` : ''}
+        </div>
+        <div class="p-3">
+          <p class="font-bold text-white text-sm leading-tight truncate">${esc(t.name)}</p>
+          <p class="text-[11px] text-slate-500 mt-0.5"><i class="fa-solid ${catIcon(t.category)} mr-1"></i>${esc(catLabel(t.category))}</p>
+          ${lent ? `<p class="text-[11px] text-red-400 mt-1.5 truncate"><i class="fa-solid fa-user mr-1"></i>${esc(t.lent.person)}</p>` : ''}
+        </div>
+      </button>`;
+    }).join('') + `</div>`;
+  }
+
+  return `
+    ${sectionHeader('Szerszámok', `${state.tools.length} db • ${lentCount} kölcsönadva`, 'Szerszám', `openToolForm()`)}
+    <div class="relative mb-3">
+      <i class="fa-solid fa-magnifying-glass absolute left-4 top-1/2 -translate-y-1/2 text-slate-500"></i>
+      <input value="${esc(state.toolSearch)}" oninput="state.toolSearch=this.value;rerenderToolsKeepFocus(this)" placeholder="Gyorskeresés... (pl. 10-es kulcs)" class="w-full bg-slate-900/70 border border-white/10 rounded-2xl pl-11 pr-4 py-3 text-sm placeholder-slate-500">
+    </div>
+    <div class="flex gap-2 overflow-x-auto no-scrollbar pb-1 mb-4 -mx-4 px-4">${chips}</div>
+    ${grid}
+  `;
+}
+
+// Keresésnél megőrizzük a fókuszt
+function rerenderToolsKeepFocus(inputEl) {
+  const pos = inputEl.selectionStart;
+  render();
+  const ni = document.querySelector('#app input[placeholder^="Gyorskeresés"]');
+  if (ni) { ni.focus(); ni.setSelectionRange(pos, pos); }
+}
+function setToolFilter(id) { state.toolFilter = id; render(); }
+
+/* ---------- Szerszám űrlap ---------- */
+function openToolForm(id = null) {
+  _pendingImage = null;
+  const t = id ? state.tools.find(x => x.id === id) : null;
+  if (t) _pendingImage = t.image || null;
+  const lent = t && t.lent ? t.lent : { isLent: false, person: '', date: todayISO() };
+  const previewBg = t && t.image ? `style="background-image:url('${t.image}')" class="bg-cover bg-center"` : '';
+
+  const catOpts = state.categories.map(c => `<option value="${c.id}" ${t && t.category === c.id ? 'selected' : ''}>${c.label}</option>`).join('');
+
+  openModal(`
+    <form onsubmit="saveTool(event,'${id || ''}')" class="p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold text-white">${t ? 'Szerszám szerkesztése' : 'Új szerszám'}</h3>
+        <button type="button" onclick="closeModal()" class="w-9 h-9 rounded-full bg-white/5 grid place-items-center"><i class="fa-solid fa-xmark text-slate-400"></i></button>
+      </div>
+
+      <label class="relative block h-32 rounded-2xl bg-slate-800/60 border-2 border-dashed border-white/10 overflow-hidden cursor-pointer" ${previewBg} id="toolPreview">
+        ${t && t.image
+          ? `<button type="button" onclick="event.preventDefault();clearPendingImage('toolPreview')" class="absolute top-2 right-2 w-8 h-8 rounded-full bg-black/60 grid place-items-center text-white z-10"><i class="fa-solid fa-xmark"></i></button>`
+          : imagePlaceholderInner()}
+        <input type="file" accept="image/*" capture="environment" class="hidden" onchange="handleImagePick(this,'toolPreview')" />
+      </label>
+
+      <div><label class="lbl">Megnevezés</label><input name="name" required value="${esc(t?.name)}" class="inp" placeholder="pl. 10-es csillagkulcs"></div>
+      <div><label class="lbl">Kategória</label><select name="category" class="inp">${catOpts}</select></div>
+
+      <!-- Kölcsönadás -->
+      <div class="bg-slate-800/50 border border-white/10 rounded-2xl p-4">
+        <label class="flex items-center justify-between cursor-pointer">
+          <span class="font-semibold text-white"><i class="fa-solid fa-arrow-right-from-bracket text-accent mr-2"></i>Kölcsönadva?</span>
+          <span class="relative">
+            <input type="checkbox" id="lentToggle" ${lent.isLent ? 'checked' : ''} onchange="toggleLentFields(this.checked)" class="peer hidden">
+            <span class="switch-track block w-12 h-7 rounded-full ${lent.isLent ? 'bg-accent' : 'bg-slate-600'}" id="lentTrack"></span>
+            <span class="switch-knob absolute top-1 left-1 w-5 h-5 rounded-full bg-white" id="lentKnob" style="transform:translateX(${lent.isLent ? '20px' : '0'})"></span>
+          </span>
+        </label>
+        <div id="lentFields" class="grid grid-cols-2 gap-3 mt-4 ${lent.isLent ? '' : 'hidden'}">
+          <div><label class="lbl">Kinek?</label><input name="lentPerson" value="${esc(lent.person)}" class="inp" placeholder="Név"></div>
+          <div><label class="lbl">Mikor?</label><input name="lentDate" type="date" value="${esc(lent.date) || todayISO()}" class="inp"></div>
+        </div>
+      </div>
+
+      <div class="flex gap-3 pt-1">
+        ${t ? `<button type="button" onclick="deleteTool('${t.id}')" class="w-12 shrink-0 rounded-2xl bg-red-500/15 text-red-400 grid place-items-center active:scale-95 transition"><i class="fa-solid fa-trash"></i></button>` : ''}
+        <button type="submit" class="flex-1 py-3.5 rounded-2xl bg-accent text-slate-950 font-bold active:scale-95 transition shadow-lg shadow-accent-glow">${t ? 'Mentés' : 'Hozzáadás'}</button>
+      </div>
+    </form>
+  `);
+  injectInputStyles();
+}
+function toggleLentFields(on) {
+  $('#lentFields').classList.toggle('hidden', !on);
+  $('#lentTrack').className = `switch-track block w-12 h-7 rounded-full ${on ? 'bg-accent' : 'bg-slate-600'}`;
+  $('#lentKnob').style.transform = `translateX(${on ? '20px' : '0'})`;
+}
+async function saveTool(e, id) {
+  e.preventDefault();
+  const f = e.target;
+  const isLent = $('#lentToggle').checked;
+  const data = {
+    name: f.name.value.trim(),
+    category: f.category.value,
+    image: _pendingImage,
+    lent: { isLent, person: isLent ? f.lentPerson.value.trim() : '', date: isLent ? f.lentDate.value : '' }
+  };
+  if (id) {
+    const t = state.tools.find(x => x.id === id);
+    Object.assign(t, data);
+    await dbPut('tools', t);
+    toast('Szerszám frissítve');
+  } else {
+    const t = { id: uid(), ...data };
+    state.tools.unshift(t);
+    await dbPut('tools', t);
+    toast('Szerszám hozzáadva');
+  }
+  closeModal();
+  render();
+}
+function deleteTool(id) {
+  const t = state.tools.find(x => x.id === id);
+  confirmDialog('Szerszám törlése', `Biztosan törlöd: ${t.name}?`, async () => {
+    state.tools = state.tools.filter(x => x.id !== id);
+    await dbDelete('tools', id);
+    toast('Szerszám törölve', 'fa-trash');
+    closeModal(); render();
+  });
+}
+
+/* =====================================================================
+   7/C. KÍVÁNSÁGLISTA NÉZET
+   ===================================================================== */
+const PRIOS = [
+  { id: 'surgos', label: 'Sürgős', color: 'text-red-400 bg-red-500/15 border-red-500/30', dot: 'bg-red-500' },
+  { id: 'jo', label: 'Jó ha van', color: 'text-accent bg-accent/15 border-accent/30', dot: 'bg-accent' },
+  { id: 'alom', label: 'Álomszerszám', color: 'text-sky-400 bg-sky-500/15 border-sky-500/30', dot: 'bg-sky-500' },
+];
+const prio = (id) => PRIOS.find(p => p.id === id) || PRIOS[1];
+
+function viewWishlist() {
+  const total = state.wishlist.reduce((s, w) => s + (Number(w.price) || 0), 0);
+  let list;
+  if (!state.wishlist.length) {
+    list = emptyState('fa-heart', 'Üres a kívánságlista', 'Vedd fel az álomszerszámaid a „+ Tétel” gombbal.');
+  } else {
+    const order = { surgos: 0, jo: 1, alom: 2 };
+    const sorted = [...state.wishlist].sort((a, b) => (order[a.priority] ?? 1) - (order[b.priority] ?? 1));
+    list = `<div class="grid gap-3">` + sorted.map(w => {
+      const p = prio(w.priority);
+      return `
+      <div class="card-glow bg-slate-900/70 border border-white/5 rounded-2xl p-4 flex items-center gap-4">
+        <div class="w-11 h-11 shrink-0 rounded-xl ${p.color} border grid place-items-center"><i class="fa-solid fa-bolt"></i></div>
+        <div class="flex-1 min-w-0">
+          <p class="font-bold text-white truncate">${esc(w.name)}</p>
+          <div class="flex items-center gap-2 mt-1">
+            <span class="text-xs px-2 py-0.5 rounded-full border ${p.color} font-semibold">${esc(p.label)}</span>
+            ${w.price ? `<span class="text-sm font-bold text-slate-300">${fmtFt(w.price)}</span>` : ''}
+          </div>
+        </div>
+        ${w.link ? `<a href="${esc(w.link)}" target="_blank" rel="noopener" class="w-10 h-10 shrink-0 rounded-xl bg-accent/15 text-accent grid place-items-center active:scale-90 transition"><i class="fa-solid fa-cart-shopping"></i></a>` : ''}
+        <button onclick="openWishForm('${w.id}')" class="w-10 h-10 shrink-0 rounded-xl bg-white/5 text-slate-400 grid place-items-center active:scale-90 transition"><i class="fa-solid fa-pen"></i></button>
+      </div>`;
+    }).join('') + `</div>`;
+  }
+  const totalBar = state.wishlist.length ? `
+    <div class="bg-gradient-to-r from-accent/15 to-transparent border border-accent/20 rounded-2xl px-4 py-3 mb-4 flex items-center justify-between">
+      <span class="text-sm text-slate-300"><i class="fa-solid fa-piggy-bank text-accent mr-1.5"></i>Becsült összérték</span>
+      <span class="font-extrabold text-accent">${fmtFt(total)}</span>
+    </div>` : '';
+
+  return sectionHeader('Kívánságlista', `${state.wishlist.length} tervezett tétel`, 'Tétel', `openWishForm()`) + totalBar + list;
+}
+
+function openWishForm(id = null) {
+  const w = id ? state.wishlist.find(x => x.id === id) : null;
+  const opts = PRIOS.map(p => `<option value="${p.id}" ${w && w.priority === p.id ? 'selected' : ''}>${p.label}</option>`).join('');
+  openModal(`
+    <form onsubmit="saveWish(event,'${id || ''}')" class="p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold text-white">${w ? 'Tétel szerkesztése' : 'Új kívánság'}</h3>
+        <button type="button" onclick="closeModal()" class="w-9 h-9 rounded-full bg-white/5 grid place-items-center"><i class="fa-solid fa-xmark text-slate-400"></i></button>
+      </div>
+      <div><label class="lbl">Tétel neve</label><input name="name" required value="${esc(w?.name)}" class="inp" placeholder="pl. Nyomatékkulcs 1/2 col"></div>
+      <div class="grid grid-cols-2 gap-3">
+        <div><label class="lbl">Becsült ár (Ft)</label><input name="price" type="number" value="${esc(w?.price)}" class="inp" placeholder="25000"></div>
+        <div><label class="lbl">Prioritás</label><select name="priority" class="inp">${opts}</select></div>
+      </div>
+      <div><label class="lbl">Webshop link (opcionális)</label><input name="link" type="url" value="${esc(w?.link)}" class="inp" placeholder="https://..."></div>
+      <div class="flex gap-3 pt-1">
+        ${w ? `<button type="button" onclick="deleteWish('${w.id}')" class="w-12 shrink-0 rounded-2xl bg-red-500/15 text-red-400 grid place-items-center active:scale-95 transition"><i class="fa-solid fa-trash"></i></button>` : ''}
+        <button type="submit" class="flex-1 py-3.5 rounded-2xl bg-accent text-slate-950 font-bold active:scale-95 transition shadow-lg shadow-accent-glow">${w ? 'Mentés' : 'Hozzáadás'}</button>
+      </div>
+    </form>
+  `);
+  injectInputStyles();
+}
+async function saveWish(e, id) {
+  e.preventDefault();
+  const f = e.target;
+  let link = f.link.value.trim();
+  if (link && !/^https?:\/\//i.test(link)) link = 'https://' + link;
+  const data = { name: f.name.value.trim(), price: f.price.value, priority: f.priority.value, link };
+  if (id) {
+    const w = state.wishlist.find(x => x.id === id);
+    Object.assign(w, data);
+    await dbPut('wishlist', w);
+    toast('Tétel frissítve');
+  } else {
+    const w = { id: uid(), ...data };
+    state.wishlist.unshift(w);
+    await dbPut('wishlist', w);
+    toast('Tétel hozzáadva');
+  }
+  closeModal(); render();
+}
+function deleteWish(id) {
+  const w = state.wishlist.find(x => x.id === id);
+  confirmDialog('Tétel törlése', `Biztosan törlöd: ${w.name}?`, async () => {
+    state.wishlist = state.wishlist.filter(x => x.id !== id);
+    await dbDelete('wishlist', id);
+    toast('Tétel törölve', 'fa-trash');
+    closeModal(); render();
+  });
+}
+
+/* =====================================================================
+   7/D. BEÁLLÍTÁSOK + MENTÉS/BETÖLTÉS
+   ===================================================================== */
+function viewSettings() {
+  return `
+    ${sectionHeader('Beállítások', 'Adatkezelés és személyre szabás', '', '')}
+
+    <div class="space-y-5">
+      <!-- Biztonsági mentés -->
+      <div class="bg-slate-900/70 border border-white/5 rounded-3xl p-5">
+        <h3 class="font-bold text-white mb-1"><i class="fa-solid fa-database text-accent mr-2"></i>Biztonsági mentés</h3>
+        <p class="text-xs text-slate-500 mb-4">Az adatok a böngésződ helyi tárolójában (IndexedDB) vannak. Telefoncsere előtt mentsd ki őket! A mentés a képeket is tartalmazza.</p>
+        <div class="grid grid-cols-2 gap-3">
+          <button onclick="exportData()" class="flex flex-col items-center gap-2 py-4 rounded-2xl bg-white/5 active:scale-95 transition">
+            <i class="fa-solid fa-file-export text-2xl text-accent"></i>
+            <span class="text-sm font-bold">Exportálás</span>
+            <span class="text-[11px] text-slate-500">.json letöltése</span>
+          </button>
+          <label class="flex flex-col items-center gap-2 py-4 rounded-2xl bg-white/5 active:scale-95 transition cursor-pointer">
+            <i class="fa-solid fa-file-import text-2xl text-accent"></i>
+            <span class="text-sm font-bold">Importálás</span>
+            <span class="text-[11px] text-slate-500">.json betöltése</span>
+            <input type="file" accept="application/json,.json" class="hidden" onchange="importData(this)">
+          </label>
+        </div>
+      </div>
+
+      <!-- Statisztika -->
+      <div class="bg-slate-900/70 border border-white/5 rounded-3xl p-5">
+        <h3 class="font-bold text-white mb-4"><i class="fa-solid fa-chart-simple text-accent mr-2"></i>Áttekintés</h3>
+        <div class="grid grid-cols-3 gap-3 text-center">
+          <div><p class="text-2xl font-extrabold text-accent">${state.vehicles.length}</p><p class="text-xs text-slate-500">Jármű</p></div>
+          <div><p class="text-2xl font-extrabold text-accent">${state.tools.length}</p><p class="text-xs text-slate-500">Szerszám</p></div>
+          <div><p class="text-2xl font-extrabold text-accent">${state.wishlist.length}</p><p class="text-xs text-slate-500">Kívánság</p></div>
+        </div>
+      </div>
+
+      <p class="text-center text-xs text-slate-600 pt-2">Virtuális Garázs • Helyileg tárolt adatok • v1.0</p>
+    </div>
+  `;
+}
+
+/* ---------- Export ---------- */
+async function exportData() {
+  const data = {
+    app: 'virtualis-garazs',
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    vehicles: state.vehicles,
+    tools: state.tools,
+    wishlist: state.wishlist,
+    categories: state.categories
+  };
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `garazs-mentes-${todayISO()}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+  toast('Mentés letöltve', 'fa-file-export');
+}
+
+/* ---------- Import ---------- */
+function importData(input) {
+  const file = input.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = async (e) => {
+    try {
+      const data = JSON.parse(e.target.result);
+      if (!data.vehicles && !data.tools && !data.wishlist) throw new Error('Érvénytelen fájl');
+      confirmDialog('Adatok visszaállítása', 'Ez felülírja a jelenlegi adatokat a fájlból. Folytatod?', async () => {
+        await dbClear('vehicles'); await dbClear('tools'); await dbClear('wishlist');
+        state.vehicles = data.vehicles || [];
+        state.tools = data.tools || [];
+        state.wishlist = data.wishlist || [];
+        if (Array.isArray(data.categories) && data.categories.length) state.categories = data.categories;
+        for (const v of state.vehicles) await dbPut('vehicles', v);
+        for (const t of state.tools) await dbPut('tools', t);
+        for (const w of state.wishlist) await dbPut('wishlist', w);
+        await saveCategories();
+        toast('Adatok visszaállítva!', 'fa-file-import');
+        openTab('garage');
+      }, 'Visszaállítás');
+    } catch (err) {
+      toast('Hibás vagy sérült fájl', 'fa-circle-exclamation');
+    }
+    input.value = '';
+  };
+  reader.readAsText(file);
+}
+
+/* =====================================================================
+   8. INPUT STÍLUSOK (osztályok injektálása CDN Tailwindhez)
+   ===================================================================== */
+function injectInputStyles() {
+  // A .inp és .lbl osztályokat futásidőben pótoljuk, mert a CDN nem dolgoz fel @apply-t.
+  document.querySelectorAll('.inp').forEach(el => {
+    el.classList.add('w-full', 'bg-slate-800/70', 'border', 'border-white/10', 'rounded-xl', 'px-3.5', 'py-3', 'text-sm', 'text-white', 'placeholder-slate-500', 'focus:border-accent', 'transition');
+  });
+  document.querySelectorAll('.lbl').forEach(el => {
+    el.classList.add('block', 'text-xs', 'font-semibold', 'text-slate-400', 'mb-1.5', 'uppercase', 'tracking-wide');
+  });
+}
+
+/* =====================================================================
+   9. KEZDŐ (DUMMY) ADATOK
+   ===================================================================== */
+function seedData() {
+  state.vehicles = [
+    {
+      id: uid(), type: 'auto', make: 'BMW', model: '320d (E90)', year: 2010,
+      plate: 'ABC-123', vin: 'WBAPD51000A123456', tireSize: '205/55 R16', oilType: '5W-30', mileage: 184500,
+      image: null,
+      todos: [
+        { id: uid(), text: 'Fékbetétek cseréje esedékes 185.000 km-nél', done: false },
+        { id: uid(), text: 'Pollenszűrő rendelése', done: true },
+      ],
+      log: [
+        { id: uid(), date: '2026-04-12', mileage: 182000, work: 'Olajcsere és szűrők', cost: 38000, note: 'Mann-Filter, Castrol Edge 5W-30' },
+        { id: uid(), date: '2025-11-03', mileage: 176800, work: 'Téli gumi felszerelés + centrírozás', cost: 12000, note: 'Continental WinterContact' },
+      ]
+    },
+    {
+      id: uid(), type: 'motor', make: 'Honda', model: 'CB500F', year: 2018,
+      plate: 'XYZ-789', vin: 'JH2PC4500JK000123', tireSize: '120/70 ZR17', oilType: '10W-40', mileage: 23400,
+      image: null,
+      todos: [
+        { id: uid(), text: 'Lánc kenése és feszesség ellenőrzése', done: false },
+      ],
+      log: [
+        { id: uid(), date: '2026-03-20', mileage: 22500, work: 'Tavaszi szervíz, olajcsere', cost: 25000, note: 'Motul 5100 10W-40' },
+      ]
+    }
+  ];
+
+  state.tools = [
+    { id: uid(), name: 'Dugókulcs készlet 1/2"', category: 'kezi', image: null, lent: { isLent: false, person: '', date: '' } },
+    { id: uid(), name: 'Akkus ütvefúró', category: 'gep', image: null, lent: { isLent: false, person: '', date: '' } },
+    { id: uid(), name: 'OBD2 diagnosztika', category: 'diag', image: null, lent: { isLent: false, person: '', date: '' } },
+    { id: uid(), name: 'Kocsiemelő (béka) 3t', category: 'autos', image: null, lent: { isLent: true, person: 'Szomszéd Géza', date: '2026-05-28' } },
+    { id: uid(), name: 'Sarokcsiszoló 125mm', category: 'gep', image: null, lent: { isLent: false, person: '', date: '' } },
+  ];
+
+  state.wishlist = [
+    { id: uid(), name: 'Nyomatékkulcs 1/2" (20-210 Nm)', price: 28000, priority: 'surgos', link: '' },
+    { id: uid(), name: 'Hidraulikus műhelyprés 10t', price: 95000, priority: 'alom', link: '' },
+    { id: uid(), name: 'LED szerelőlámpa mágneses', price: 6500, priority: 'jo', link: '' },
+  ];
+}
+
+async function persistAll() {
+  for (const v of state.vehicles) await dbPut('vehicles', v);
+  for (const t of state.tools) await dbPut('tools', t);
+  for (const w of state.wishlist) await dbPut('wishlist', w);
+  await dbPut('meta', { id: 'seeded', value: true });
+}
+
+/* =====================================================================
+   10. INDÍTÁS
+   ===================================================================== */
+async function init() {
+  await openDB();
+  const seeded = await dbGet('meta', 'seeded');
+  // Kategóriák betöltése (vagy alapértékek)
+  const savedCats = await dbGet('meta', 'categories');
+  if (savedCats && Array.isArray(savedCats.list) && savedCats.list.length) {
+    state.categories = savedCats.list;
+  } else {
+    state.categories = DEFAULT_CATS.map(c => ({ ...c }));
+    await saveCategories();
+  }
+  if (!seeded) {
+    seedData();
+    await persistAll();
+  } else {
+    state.vehicles = await dbGetAll('vehicles');
+    state.tools = await dbGetAll('tools');
+    state.wishlist = await dbGetAll('wishlist');
+  }
+
+  openTab('garage');
+}
+
+init();
+</script>
+</body>
+</html>
